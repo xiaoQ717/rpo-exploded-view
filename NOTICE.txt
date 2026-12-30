@@ -1,0 +1,9 @@
+Roboto Origin 交互式爆炸图
+
+几何与零件信息来源：RoboParty / roboto_origin  https://github.com/Roboparty/roboto_origin
+  rpo_hardware（URDF 网格、CNC 与 3D 打印 STEP 图纸、BOM），硬件设计许可证 CERN-OHL-W-2.0
+  https://github.com/Roboparty/rpo_hardware
+本站的网格数据是由上述设计文件拆分、重新打包得到的派生文件，随同一许可证提供。
+“RoboParty”“Roboto Origin”等名称的使用请遵循原仓库的 TRADEMARKS.md。
+
+渲染库：three.js r170（MIT，见 vendor/three/LICENSE）。
