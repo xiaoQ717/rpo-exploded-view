@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Roboto Origin 交互式爆炸图</title>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/examples/jsm/"}}</script>
+<style>
+  html,body{margin:0;height:100%;background:#fff;font-family:"Noto Sans SC","Microsoft YaHei",sans-serif;color:#14161a;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh}
+  #ui{position:fixed;left:16px;top:14px;background:rgba(255,255,255,.92);border:1px solid #e3e5ea;border-radius:10px;padding:12px 14px;width:270px;font-size:13px;box-shadow:0 6px 24px rgba(20,22,30,.08)}
+  #ui h1{font-size:15px;margin:0 0 8px}
+  #ui label{display:flex;justify-content:space-between;margin-top:8px;color:#555b66}
+  #ui input{width:100%}
+  #tip{position:fixed;pointer-events:none;background:#14161a;color:#fff;font-size:12px;padding:5px 9px;border-radius:6px;display:none;white-space:nowrap}
+  #tip b{color:#9db2ff;font-weight:600;margin-left:6px}
+</style>
+</head>
+<body>
+<div id="ui">
+  <h1>Roboto Origin · 交互式爆炸图</h1>
+  <label><span>总成分离</span><span id="v1"></span></label><input id="e1" type="range" min="0" max="1" step="0.01" value="1">
+  <label><span>零件分离</span><span id="v2"></span></label><input id="e2" type="range" min="0" max="1" step="0.01" value="1">
+  <div style="margin-top:8px;color:#8a909b">拖动旋转 · 滚轮缩放 · 右键平移 · 悬停看零件名</div>
+  <div style="margin-top:8px;padding-top:8px;border-top:1px solid #e3e5ea;color:#8a909b;font-size:12px;line-height:1.6">
+    模型数据：<a href="https://github.com/Roboparty/roboto_origin" target="_blank" rel="noopener" style="color:#1c40d4">RoboParty / roboto_origin</a>（硬件设计 CERN-OHL-W-2.0）
+  </div>
+</div>
+<div id="loading" style="position:fixed;inset:0;display:grid;place-items:center;font-size:15px;color:#555b66;background:#fff">正在加载模型（约 37 MB）…</div>
+<div id="tip"></div>
+<script type="module">
+import { THREE, Stage, loadModel, makeMesh, boxOf, viewDir } from './scene.js';
+import { computeOffsets, offsetOf } from './explode.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const q = new URLSearchParams(location.search);
+const stage = new Stage();
+document.body.prepend(stage.renderer.domElement);
+const loading = document.getElementById('loading');
+let man;
+try {
+  man = await loadModel('data/', (f) => { loading.textContent = `正在加载模型… ${Math.round(f * 100)}%`; });
+} catch (err) {
+  loading.textContent = '模型加载失败：' + err.message;
+  throw err;
+}
+loading.remove();
+computeOffsets(man);
+const meshes = man.parts.map(makeMesh);
+stage.root.add(...meshes);
+const e1 = document.getElementById('e1'), e2 = document.getElementById('e2');
+if (q.has('e')) e1.value = e2.value = q.get('e');
+const apply = () => {
+  for (const m of meshes) m.position.copy(offsetOf(m.userData.part, +e1.value, +e2.value));
+  document.getElementById('v1').textContent = (+e1.value).toFixed(2);
+  document.getElementById('v2').textContent = (+e2.value).toFixed(2);
+};
+apply();
+let W = innerWidth, H = innerHeight;
+const dir = viewDir(+(q.get('az') ?? 38), +(q.get('el') ?? 14));
+stage.frame(boxOf(meshes), dir, W, H, { zoom: +(q.get('zoom') ?? 1) });
+const ctl = new OrbitControls(stage.camera, stage.renderer.domElement);
+ctl.target.copy(boxOf(meshes).getCenter(new THREE.Vector3()));
+ctl.update();
+let dirty = true, quality = true, timer = 0;
+const draw = () => { stage.render(W, H, quality ? Math.min(devicePixelRatio * 1.5, 3) : 1, { ao: quality }); };
+const loop = () => { if (dirty) { draw(); dirty = false; } requestAnimationFrame(loop); };
+const touch = () => { quality = false; dirty = true; clearTimeout(timer); timer = setTimeout(() => { quality = true; dirty = true; }, 250); };
+ctl.addEventListener('change', touch);
+e1.oninput = e2.oninput = () => { apply(); touch(); };
+addEventListener('resize', () => { W = innerWidth; H = innerHeight; const a = W / H, hh = (stage.camera.top - stage.camera.bottom) / 2, cx = (stage.camera.left + stage.camera.right) / 2; stage.camera.left = cx - hh * a; stage.camera.right = cx + hh * a; stage.camera.updateProjectionMatrix(); touch(); });
+const ray = new THREE.Raycaster(), tip = document.getElementById('tip');
+stage.renderer.domElement.addEventListener('mousemove', (ev) => {
+  ray.setFromCamera(new THREE.Vector2((ev.clientX / W) * 2 - 1, -(ev.clientY / H) * 2 + 1), stage.camera);
+  const hit = ray.intersectObjects(meshes, false)[0];
+  if (!hit) { tip.style.display = 'none'; return; }
+  const p = hit.object.userData.part;
+  tip.innerHTML = p.disp + (p.pn ? `<b>${p.pn}</b>` : '') + (p.mat ? `<b>${p.mat}</b>` : '');
+  tip.style.display = 'block'; tip.style.left = ev.clientX + 14 + 'px'; tip.style.top = ev.clientY + 12 + 'px';
+});
+loop();
+window.__ready = true;
+</script>
+</body>
+</html>
